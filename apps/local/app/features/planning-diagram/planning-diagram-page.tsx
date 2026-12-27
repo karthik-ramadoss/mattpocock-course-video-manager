@@ -52,10 +52,10 @@ import {
   importLegacy,
   loadPlacedCanvas,
   planningDocumentDatabase,
-  planningPlacementDatabase,
   readCanvasDocument,
   readLegacyStorage,
 } from "./planning-persistence";
+import { planningPlacementDatabase } from "./planning-placement-database";
 import {
   PlanningLegacyImportDialog,
   LEGACY_IMPORT_ACTION,

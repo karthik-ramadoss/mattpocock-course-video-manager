@@ -190,6 +190,22 @@ repo takes no Ignored Build Step.
 
 Schema changes are managed with **drizzle-kit generate / migrate** (versioned SQL files), not `push`. The schema, the migrations and the drizzle config all live in `packages/core`.
 
+To provision first-owner enrollment, run the initial migration of a blank
+database with PostgreSQL session options for the designated owner. Use the
+exact issuer and stable subject from the Authentik client CVM will use.
+
+```sh
+PGOPTIONS="-c cvm.first_owner_issuer=https://id.example.test/application/o/cvm/ -c cvm.first_owner_subject=example-owner" pnpm db:migrate
+```
+
+Supply these options only for the initial migration. An upgrade or a default
+installation with no owner designation keeps enrollment closed. On a
+designated fresh install, the upstream seed accounts are retained for
+references and disabled for sign-in. After the browser's verified identity
+matches the designation and setup is confirmed, CVM creates the local
+`owner` account and closes enrollment. The Authentik browser flow must be
+wired before this setup can be used from the UI.
+
 ### Making a schema change
 
 1. Edit `packages/core/db/schema.ts`.

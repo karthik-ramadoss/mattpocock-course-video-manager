@@ -29,6 +29,21 @@ export const LOGIN_LINK_MS = 15 * 60 * 1000;
 
 const PERSON_NAME = /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/;
 
+/** The caller must authorize account creation before using this DB primitive. */
+export const insertPerson = async (
+  db: Database,
+  person: { readonly name: string; readonly displayName: string },
+  at: Date,
+  isAdmin = false
+) => {
+  const [row] = await db
+    .insert(users)
+    .values({ ...person, kind: "person", isAdmin, createdAt: at })
+    .onConflictDoNothing({ target: users.name })
+    .returning();
+  return row;
+};
+
 export interface UserSummary {
   readonly id: string;
   readonly name: string;
@@ -177,12 +192,8 @@ export const createUserOperations = (db: Database) => {
         });
       }
       const at = yield* now;
-      const [row] = yield* tryDb(() =>
-        db
-          .insert(users)
-          .values({ name, displayName, kind: "person", createdAt: at })
-          .onConflictDoNothing({ target: users.name })
-          .returning()
+      const row = yield* tryDb(() =>
+        insertPerson(db, { name, displayName }, at)
       );
       if (!row) {
         return yield* new UserRefusedError({

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { every } from "@/packages/clock";
+import { AUTHENTIK_START } from "./authentik-paths";
 
 export interface SignInState {
   readonly userCode: string | null;
@@ -33,7 +34,13 @@ export function SignInShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function SignInForm({ page }: { page: SignInPageData }) {
+export function SignInForm({
+  page,
+  authentikEnabled = false,
+}: {
+  page: SignInPageData;
+  authentikEnabled?: boolean;
+}) {
   const fetcher = useFetcher<SignInState>();
   const userCode =
     fetcher.data === undefined ? page.userCode : fetcher.data.userCode;
@@ -70,6 +77,12 @@ export function SignInForm({ page }: { page: SignInPageData }) {
         <p role="alert" className="mb-6 text-destructive text-sm">
           {error}
         </p>
+      )}
+
+      {authentikEnabled && (
+        <Button asChild className="mb-6">
+          <a href={AUTHENTIK_START}>Sign in with Authentik</a>
+        </Button>
       )}
 
       <section className="mb-8 p-4 border rounded-lg">

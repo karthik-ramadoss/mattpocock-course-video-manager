@@ -1,4 +1,5 @@
 import type { Profile } from "@/packages/env/profile";
+import { authentikPaths } from "@/features/sign-in/authentik-paths";
 
 export type SidebarEntry =
   | "search"
@@ -54,6 +55,7 @@ const PLANNING_SURFACES: readonly {
     routes: [
       "/account",
       "/sign-in",
+      ...authentikPaths,
       "/sign-out",
       "/login-links/:secret",
       "/login-requests/:code",

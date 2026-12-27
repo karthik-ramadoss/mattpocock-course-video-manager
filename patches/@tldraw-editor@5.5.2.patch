@@ -1,0 +1,39 @@
+diff --git a/dist-cjs/lib/config/TLUserPreferences.js b/dist-cjs/lib/config/TLUserPreferences.js
+index 2610cff..3159b9f 100644
+--- a/dist-cjs/lib/config/TLUserPreferences.js
++++ b/dist-cjs/lib/config/TLUserPreferences.js
+@@ -200,7 +200,7 @@ function setUserPreferences(user) {
+   broadcastUserPreferencesChange();
+ }
+ const isTest = typeof process !== "undefined" && process.env.NODE_ENV === "test";
+-const channel = typeof BroadcastChannel !== "undefined" && !isTest ? new BroadcastChannel("tldraw-user-sync") : null;
++const channel = typeof window !== "undefined" && typeof BroadcastChannel !== "undefined" && !isTest ? new BroadcastChannel("tldraw-user-sync") : null;
+ channel?.addEventListener("message", (e) => {
+   const data = e.data;
+   if (data?.type === broadcastEventKey && data?.origin !== getBroadcastOrigin()) {
+diff --git a/dist-esm/lib/config/TLUserPreferences.mjs b/dist-esm/lib/config/TLUserPreferences.mjs
+index 2b91563..e06e0a3 100644
+--- a/dist-esm/lib/config/TLUserPreferences.mjs
++++ b/dist-esm/lib/config/TLUserPreferences.mjs
+@@ -171,7 +171,7 @@ function setUserPreferences(user) {
+   broadcastUserPreferencesChange();
+ }
+ const isTest = typeof process !== "undefined" && process.env.NODE_ENV === "test";
+-const channel = typeof BroadcastChannel !== "undefined" && !isTest ? new BroadcastChannel("tldraw-user-sync") : null;
++const channel = typeof window !== "undefined" && typeof BroadcastChannel !== "undefined" && !isTest ? new BroadcastChannel("tldraw-user-sync") : null;
+ channel?.addEventListener("message", (e) => {
+   const data = e.data;
+   if (data?.type === broadcastEventKey && data?.origin !== getBroadcastOrigin()) {
+diff --git a/src/lib/config/TLUserPreferences.ts b/src/lib/config/TLUserPreferences.ts
+index 3dd2170..eec0863 100644
+--- a/src/lib/config/TLUserPreferences.ts
++++ b/src/lib/config/TLUserPreferences.ts
+@@ -244,7 +244,7 @@ export function setUserPreferences(user: TLUserPreferences) {
+ const isTest = typeof process !== 'undefined' && process.env.NODE_ENV === 'test'
+ 
+ const channel =
+-	typeof BroadcastChannel !== 'undefined' && !isTest
++	typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined' && !isTest
+ 		? new BroadcastChannel('tldraw-user-sync')
+ 		: null
+ 

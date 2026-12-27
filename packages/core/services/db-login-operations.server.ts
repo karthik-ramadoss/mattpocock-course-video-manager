@@ -38,6 +38,32 @@ export const LOGIN_REQUEST_MS = 10 * MINUTE_MS;
 
 export const LOGIN_IDLE_MS = 90 * DAY_MS;
 
+/** The caller must verify the user and authorize the login before inserting it. */
+export const insertLogin = async (
+  db: Database,
+  userId: string,
+  kind: LoginKind,
+  where: string,
+  at: Date,
+  generated: ReturnType<typeof generateLoginSecret>
+) => {
+  const [login] = await db
+    .insert(logins)
+    .values({
+      id: generated.id,
+      secretHash: generated.secretHash,
+      userId,
+      kind,
+      where,
+      createdAt: at,
+      lastUsedAt: at,
+      expiresAt: toDate(at.getTime() + LOGIN_IDLE_MS),
+    })
+    .returning();
+  if (!login) throw new Error("Could not create a login.");
+  return login;
+};
+
 export const MAX_WAITING_LOGIN_REQUESTS = 20;
 
 const USER_CODE_ATTEMPTS = 5;
@@ -248,8 +274,6 @@ export const createLoginOperations = (db: Database) => {
       const at = yield* now;
       const requestHash = hashSecret(requestId);
       const generated = generateLoginSecret();
-      const expiresAt = toDate(at.getTime() + LOGIN_IDLE_MS);
-
       const issued = yield* tryDb(() =>
         db.transaction(async (tx) => {
           const [taken] = await tx
@@ -263,20 +287,14 @@ export const createLoginOperations = (db: Database) => {
             )
             .returning();
           if (!taken || taken.approvedByUserId === null) return null;
-          const [login] = await tx
-            .insert(logins)
-            .values({
-              id: generated.id,
-              secretHash: generated.secretHash,
-              userId: taken.approvedByUserId,
-              kind,
-              where: taken.host,
-              createdAt: at,
-              lastUsedAt: at,
-              expiresAt,
-            })
-            .returning();
-          return login ?? null;
+          return insertLogin(
+            tx,
+            taken.approvedByUserId,
+            kind,
+            taken.host,
+            at,
+            generated
+          );
         })
       );
 
@@ -352,20 +370,14 @@ export const createLoginOperations = (db: Database) => {
             )
             .limit(1);
           if (!person) return null;
-          const [login] = await tx
-            .insert(logins)
-            .values({
-              id: generated.id,
-              secretHash: generated.secretHash,
-              userId: person.id,
-              kind,
-              where: where.trim() || "unknown",
-              createdAt: at,
-              lastUsedAt: at,
-              expiresAt: toDate(at.getTime() + LOGIN_IDLE_MS),
-            })
-            .returning();
-          return login ?? null;
+          return insertLogin(
+            tx,
+            person.id,
+            kind,
+            where.trim() || "unknown",
+            at,
+            generated
+          );
         })
       );
       if (issued === null) return yield* linkNotFound();

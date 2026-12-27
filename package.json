@@ -56,6 +56,9 @@
     "check": "pnpm run check:static && pnpm run test && pnpm run check:client-build"
   },
   "pnpm": {
+    "patchedDependencies": {
+      "@tldraw/editor@5.5.2": "patches/@tldraw-editor@5.5.2.patch"
+    },
     "overrides": {
       "@ai-sdk/anthropic": "3.0.128",
       "@ai-sdk/provider": "3.0.18",

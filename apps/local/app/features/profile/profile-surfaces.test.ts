@@ -17,6 +17,10 @@ describe("routeAllowed on the planning profile", () => {
   it("serves sign-in, sign-out and the account page", () => {
     expect(allowed("/sign-in")).toBe(true);
     expect(allowed("/sign-in.data")).toBe(true);
+    expect(allowed("/auth/authentik/start")).toBe(true);
+    expect(allowed("/auth/authentik/callback")).toBe(true);
+    expect(allowed("/auth/authentik/confirm.data")).toBe(true);
+    expect(allowed("/auth/authentik/other")).toBe(false);
     expect(allowed("/sign-out")).toBe(true);
     expect(allowed("/login-links/cvmlink_abc_def")).toBe(true);
     expect(allowed("/login-requests/BCDF-GHJK")).toBe(true);

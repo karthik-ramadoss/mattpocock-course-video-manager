@@ -8,9 +8,9 @@ import {
   LOGIN_COOKIE,
   LOGIN_ENDED_NOTICE,
   LOGIN_REQUEST_COOKIE,
-  loginCookie,
   readCookie,
   safeRedirectTo,
+  signedIn,
   SIGN_IN_PATH,
   whereFrom,
 } from "./desktop-login.server";
@@ -38,13 +38,6 @@ export const signInPage = (request: Request): SignInPageData => {
     userCode: waitingRequest(request)?.userCode ?? null,
     redirectTo: safeRedirectTo(url.searchParams.get("redirectTo")),
   };
-};
-
-const signedIn = (request: Request, secret: string, redirectTo: string) => {
-  const headers = new Headers();
-  headers.append("Set-Cookie", loginCookie(request, secret));
-  headers.append("Set-Cookie", clearedCookie(request, LOGIN_REQUEST_COOKIE));
-  return redirect(safeRedirectTo(redirectTo), { headers });
 };
 
 export const signInWithLink = (

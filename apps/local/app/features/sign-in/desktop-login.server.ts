@@ -12,6 +12,7 @@ import {
   LOGIN_IDLE_MS,
   type LoginResolution,
 } from "@/services/db-login-operations.server";
+import { authentikPaths } from "./authentik-paths";
 
 export const LOGIN_COOKIE = "cvm_login";
 
@@ -41,6 +42,7 @@ const pagePath = (pathname: string): string =>
   pathname.endsWith(".data") ? pathname.slice(0, -5) : pathname;
 
 export const signInExempt = (pathname: string): boolean =>
+  authentikPaths.includes(pagePath(pathname)) ||
   SIGN_IN_EXEMPT.some((pattern) => pattern.test(pagePath(pathname)));
 
 const isPageRequest = (request: Request): boolean =>
@@ -90,6 +92,17 @@ export const safeRedirectTo = (raw: string | null | undefined): string =>
   !raw.startsWith("/\\")
     ? raw
     : "/";
+
+export const signedIn = (
+  request: Request,
+  secret: string,
+  redirectTo: string
+) => {
+  const headers = new Headers();
+  headers.append("Set-Cookie", loginCookie(request, secret));
+  headers.append("Set-Cookie", clearedCookie(request, LOGIN_REQUEST_COOKIE));
+  return redirect(safeRedirectTo(redirectTo), { headers });
+};
 
 const signInUrl = (request: Request, ended: boolean): string => {
   const url = new URL(request.url);

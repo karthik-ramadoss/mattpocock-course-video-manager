@@ -1,5 +1,9 @@
 import { Effect, Schema } from "effect";
 import {
+  authentikEnabled,
+  authentikNotice,
+} from "@/features/sign-in/authentik-flow.server";
+import {
   collectOnDevice,
   signInPage,
   signInWithLink,
@@ -13,7 +17,15 @@ import type { Route } from "./+types/sign-in";
 export const meta: Route.MetaFunction = () => [{ title: "CVM - Sign in" }];
 
 export const loader = makeLoader({
-  effect: ({ request }) => Effect.succeed(signInPage(request)),
+  effect: ({ request }) => {
+    const enabled = authentikEnabled(request);
+    const page = signInPage(request);
+    return Effect.succeed({
+      ...page,
+      notice: page.notice ?? (enabled ? authentikNotice(request) : null),
+      authentikEnabled: enabled,
+    });
+  },
 });
 
 const SignInSubmission = Schema.Struct({
@@ -42,5 +54,10 @@ export const action = makeAction({
 });
 
 export default function SignIn({ loaderData }: Route.ComponentProps) {
-  return <SignInForm page={loaderData} />;
+  return (
+    <SignInForm
+      page={loaderData}
+      authentikEnabled={loaderData.authentikEnabled}
+    />
+  );
 }
