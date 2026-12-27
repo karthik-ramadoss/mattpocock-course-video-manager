@@ -50,3 +50,13 @@ On 26 December 2026, all 19 original `OwnerSetupView` browser tests passed in Vi
 An earlier isolated DOM check ended at browser launch with `TargetClosedError` and executed zero tests. Its failure receipt SHA-256 is `FFE26A5EBFE31EB6B7B02A67ED162D8372492CAC8859974794C739750D2C4D83`.
 
 This qualification covers the isolated presentational component and its browser tests. The full CVM build, production path, identity, authorization, enrollment, Authentik integration, and deployment remain outside this verification.
+
+## Protected Chromium planning workflow
+
+The exact fixture (SHA-256 `3b43102ed33671f4dc6114a34bdf15663c68a5ce89e2e0a599d907c04bbe526b`) passed 1/1 in protected Chromium for the selected fixture only. The full browser suite was outside this run. The earlier revision used for that run had the same application bytes as the published enrollment aggregate. The aggregate redacted a documentation reference. The run exited 0 without an out-of-memory failure. It moved an existing placement, added a video, and saved Unicode setup instructions. It verified the saved placement and instructions after remounting and asserted the exact requests with no unexpected requests. All data and business requests were mocked. Live authenticated persistence and production behavior remain unverified.
+
+To reproduce, install the lock-pinned dependencies on Linux in a disposable workspace and provide the matching Playwright 1.63.0 Chromium headless shell (revision 1243). If it is missing, run `pnpm exec playwright install --only-shell chromium` from `apps/local`. In the existing `apps/local/vitest.browser.config.ts`, use `{ browser: "chromium", launch: { chromiumSandbox: true } }` for the Chromium instance to keep the sandbox enabled. From `apps/local` run:
+
+```sh
+pnpm exec vitest run --config vitest.browser.config.ts app/features/planning-diagram/planning-business-workflow-r2-corrected.browser.test.tsx --testTimeout=45000
+```

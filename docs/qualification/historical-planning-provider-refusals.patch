@@ -1,0 +1,362 @@
+diff --git a/apps/local/app/services/course-publish-reads.ts b/apps/local/app/services/course-publish-reads.ts
+index fbdfc03c2c2d00cea42ade61ae71375d1e5c67d9..750928517779399144ebd4c5fd63c1453d956876 100644
+--- a/apps/local/app/services/course-publish-reads.ts
++++ b/apps/local/app/services/course-publish-reads.ts
+@@ -1,5 +1,6 @@
+-import { Effect } from "effect";
++import { Data, Effect, Layer } from "effect";
+ import { FileSystem } from "@effect/platform";
++import type { Profile } from "@/packages/env/profile";
+ import { VideoOperationsService } from "@/services/db-video-operations.server";
+ import { CommitOperationsService } from "@/services/db-commit-operations.server";
+ import { ClipMockupOperationsService } from "@/services/db-clip-mockup-operations.server";
+@@ -151,8 +152,74 @@ export const makeCoursePublishReads = Effect.gen(function* () {
+   };
+ });
+ 
++export class PlanningPublishReadUnavailableError extends Data.TaggedError(
++  "PlanningPublishReadUnavailableError"
++)<{ message: string }> {}
++
++type PublishReads = Effect.Effect.Success<typeof makeCoursePublishReads>;
++type PublishReadWithRefusal<Method extends keyof PublishReads> = (
++  ...args: Parameters<PublishReads[Method]>
++) => Effect.Effect<
++  Effect.Effect.Success<ReturnType<PublishReads[Method]>>,
++  Effect.Effect.Error<ReturnType<PublishReads[Method]>> |
++    PlanningPublishReadUnavailableError,
++  Effect.Effect.Context<ReturnType<PublishReads[Method]>>
++>;
++type ProfilePublishReads = {
++  [Method in keyof PublishReads]: PublishReadWithRefusal<Method>;
++};
++
++const refusePublishRead = () =>
++  Effect.fail(
++    new PlanningPublishReadUnavailableError({
++      message: "Publish reads are not available on the planning profile.",
++    })
++  );
++
++/** No export path, filesystem or publish readiness operation on Planning. */
++export const makePlanningPublishReads = (): ProfilePublishReads => ({
++  resolveExportPath: (
++    ..._args: Parameters<PublishReads["resolveExportPath"]>
++  ) => refusePublishRead(),
++  isExported: (..._args: Parameters<PublishReads["isExported"]>) =>
++    refusePublishRead(),
++  validatePublishability: (
++    ..._args: Parameters<PublishReads["validatePublishability"]>
++  ) => refusePublishRead(),
++  validatePublishabilityOfTree: (
++    ..._args: Parameters<PublishReads["validatePublishabilityOfTree"]>
++  ) => refusePublishRead(),
++});
++
+ /** The read side of Publish, for routes: no export, no Publish, no spawn. */
+ export class CoursePublishReadService extends Effect.Service<CoursePublishReadService>()(
+   "CoursePublishReadService",
+-  { effect: makeCoursePublishReads }
++  // Default remains the full-profile implementation; the server selects
++  // the planning denial layer explicitly, without building the full layer.
++  {
++    effect: makeCoursePublishReads.pipe(
++      Effect.map((reads): ProfilePublishReads => reads)
++    ),
++  }
+ ) {}
++
++export function coursePublishReadLayerOn(
++  profile: "full"
++): typeof CoursePublishReadService.Default;
++export function coursePublishReadLayerOn(
++  profile: "planning"
++): Layer.Layer<CoursePublishReadService>;
++export function coursePublishReadLayerOn(
++  profile: Profile
++): typeof CoursePublishReadService.Default | Layer.Layer<CoursePublishReadService>;
++export function coursePublishReadLayerOn(profile: Profile) {
++  switch (profile) {
++    case "full":
++      return CoursePublishReadService.Default;
++    case "planning":
++      return Layer.succeed(
++        CoursePublishReadService,
++        CoursePublishReadService.make(makePlanningPublishReads())
++      );
++  }
++}
+diff --git a/apps/local/app/services/layer.server.ts b/apps/local/app/services/layer.server.ts
+index 3ea905ad0112ef8bd58673f8a516c41c65a37475..f684d7188a94491a9f14a4d7c2977f818dcd189e 100644
+--- a/apps/local/app/services/layer.server.ts
++++ b/apps/local/app/services/layer.server.ts
+@@ -15,7 +15,7 @@ import { CloudinaryService } from "./cloudinary-service";
+ import { CloudinaryMarkdownService } from "./cloudinary-markdown-service";
+ import { CourseWriteService } from "@/services/course-write-service";
+ import { FFmpegCommandsService } from "./ffmpeg-commands";
+-import { CoursePublishReadService } from "./course-publish-reads";
++import { coursePublishReadLayerOn } from "./course-publish-reads";
+ import { ClipOperationsService } from "@/services/db-clip-operations.server";
+ import { CourseOperationsService } from "@/services/db-course-operations.server";
+ import { LearningGoalDependencyOperationsService } from "@/services/db-learning-goal-dependency-operations.server";
+@@ -42,8 +42,10 @@ import { BranchesPageService } from "@cvm/core/services/branches-page.server";
+ import { LoginOperationsService } from "@/services/db-login-operations.server";
+ import { VideoPostOperationsService } from "@/services/db-video-post-operations.server";
+ import { PostingQueueOperationsService } from "@/services/db-posting-queue-operations.server";
+-import { BufferApiService } from "./buffer-api-service.server";
+-import { ObjectStoreService } from "./object-store-service.server";
++import {
++  bufferApiLayerOn,
++  objectStoreLayerOn,
++} from "./posting-provider-layer.server";
+ import { TextGenerationService } from "./text-generation-service";
+ import { AutofillService } from "./autofill-service";
+ import { DiagramThumbnailStoreLive } from "./diagram-thumbnail-store.server";
+@@ -94,8 +96,8 @@ const coreLayerOn = (
+     JobOperationsService.Default,
+     VideoPostOperationsService.Default,
+     PostingQueueOperationsService.Default,
+-    BufferApiService.Default,
+-    ObjectStoreService.Default,
++    bufferApiLayerOn(profile),
++    objectStoreLayerOn(profile),
+     TextGenerationService.Default,
+     VideoProcessingService.Default,
+     BackgroundRemovalService.Default,
+@@ -119,14 +121,14 @@ const coreLayerOn = (
+ // renderer are the Sidecar's alone (`sidecar/sidecar-layer.ts`): nothing in
+ // this layer spawns an encode, so no route can reach one.
+ const publishReadLayerOn = (coreLayer: ReturnType<typeof coreLayerOn>) =>
+-  CoursePublishReadService.Default.pipe(Layer.provide(coreLayer));
++  coursePublishReadLayerOn(profile).pipe(Layer.provide(coreLayer));
+ 
+ // The Autofill is a job of its own, not a stage of a Publish (ADR 0024, mattpocock/personal-wiki#1002), so
+ // it sits beside the publish layer rather than inside it.
+ const autofillLayerOn = (coreLayer: ReturnType<typeof coreLayerOn>) =>
+   AutofillService.DefaultWithoutDependencies.pipe(Layer.provide(coreLayer));
+ 
+-readProfile();
++const profile = readProfile();
+ // Before any service is built: a base-URL override in .env that names a host
+ // other than the service's own (or loopback) would send it the real token.
+ assertServiceUrlOverrides(process.env);
+diff --git a/apps/local/app/services/posting-provider-layer.server.test.ts b/apps/local/app/services/posting-provider-layer.server.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7a6ddc532032e5d274ae6e49a1e68160dced11bf
+--- /dev/null
++++ b/apps/local/app/services/posting-provider-layer.server.test.ts
+@@ -0,0 +1,160 @@
++import { FileSystem } from "@effect/platform";
++import { S3Client } from "@aws-sdk/client-s3";
++import { it, describe, expect } from "@effect/vitest";
++import { ConfigProvider, Effect, Layer } from "effect";
++import { fromPartial } from "@total-typescript/shoehorn";
++import { afterEach, vi } from "vitest";
++import { BufferApiService } from "./buffer-api-service.server";
++import { ObjectStoreService } from "./object-store-service.server";
++import {
++  bufferApiLayerOn,
++  objectStoreLayerOn,
++} from "./posting-provider-layer.server";
++import {
++  CoursePublishReadService,
++  coursePublishReadLayerOn,
++} from "./course-publish-reads";
++
++const emptyConfig = Layer.setConfigProvider(
++  ConfigProvider.fromMap(new Map<string, string>())
++);
++
++afterEach(() => {
++  vi.unstubAllGlobals();
++  vi.restoreAllMocks();
++});
++
++describe("external providers on the planning profile", () => {
++  it.effect("acquires Buffer without credentials but refuses every posting operation", () =>
++    Effect.gen(function* () {
++      const fetchMock = vi.fn(async () => {
++        throw new Error("unexpected provider transport");
++      });
++      vi.stubGlobal("fetch", fetchMock);
++
++      const api = yield* BufferApiService;
++      expect(yield* Effect.either(api.verifyAuth())).toMatchObject({
++        _tag: "Left",
++        left: {
++          _tag: "BufferAuthError",
++          message: "Posting is not available on the planning profile.",
++        },
++      });
++      expect(
++        yield* Effect.either(api.createPost({
++          channelId: "fixture",
++          text: "fixture",
++          videoUrl: "about:blank",
++        }))
++      ).toMatchObject({
++        _tag: "Left",
++        left: {
++          _tag: "BufferApiError",
++          refused: true,
++          message: "Posting is not available on the planning profile.",
++        },
++      });
++      expect(fetchMock).not.toHaveBeenCalled();
++    }).pipe(
++      Effect.provide(bufferApiLayerOn("planning").pipe(Layer.provide(emptyConfig)))
++    )
++  );
++
++  it.effect("acquires object storage without config but refuses upload before filesystem or provider access", () =>
++    Effect.gen(function* () {
++      const send = vi.spyOn(S3Client.prototype, "send").mockImplementation(() => {
++        throw new Error("unexpected provider transport");
++      });
++      const stat = vi.fn(() => Effect.die("unexpected file stat"));
++      const readFile = vi.fn(() => Effect.die("unexpected file read"));
++      const onProgress = vi.fn();
++      const service = yield* ObjectStoreService;
++
++      expect(
++        yield* Effect.either(
++          service.upload({
++            pathname: "fixture.mp4",
++            filePath: "/does-not-exist/fixture.mp4",
++            onProgress,
++          }).pipe(Effect.provide(FileSystem.layerNoop({ stat, readFile })))
++        )
++      ).toMatchObject({
++        _tag: "Left",
++        left: {
++          _tag: "ObjectStoreError",
++          message: "Posting is not available on the planning profile.",
++        },
++      });
++      expect(stat).not.toHaveBeenCalled();
++      expect(readFile).not.toHaveBeenCalled();
++      expect(send).not.toHaveBeenCalled();
++      expect(onProgress).not.toHaveBeenCalled();
++    }).pipe(
++      Effect.provide(objectStoreLayerOn("planning").pipe(Layer.provide(emptyConfig)))
++    )
++  );
++
++  it.effect("refuses all publish read operations without touching their full runtime dependencies", () =>
++    Effect.gen(function* () {
++      const reads = yield* CoursePublishReadService;
++      const tree = fromPartial<Parameters<typeof reads.validatePublishabilityOfTree>[0]>({
++        repo: { id: "fixture" },
++        sections: [],
++      });
++      const refusal = {
++        _tag: "Left",
++        left: {
++          _tag: "PlanningPublishReadUnavailableError",
++          message: "Publish reads are not available on the planning profile.",
++        },
++      };
++      expect(
++        yield* Effect.either(reads.resolveExportPath("fixture"))
++      ).toMatchObject(refusal);
++      expect(yield* Effect.either(reads.isExported("fixture"))).toMatchObject(
++        refusal
++      );
++      expect(
++        yield* Effect.either(reads.validatePublishability("fixture"))
++      ).toMatchObject(refusal);
++      expect(
++        yield* Effect.either(reads.validatePublishabilityOfTree(tree))
++      ).toMatchObject(refusal);
++    }).pipe(
++      Effect.provide(
++        coursePublishReadLayerOn("planning").pipe(Layer.provide(emptyConfig))
++      ),
++      Effect.provide(FileSystem.layerNoop({}))
++    )
++  );
++});
++
++describe("external providers on the full profile", () => {
++  it.effect("still requires Buffer configuration", () =>
++    Effect.gen(function* () {
++      const result = yield* Effect.either(
++        BufferApiService.pipe(
++          Effect.provide(bufferApiLayerOn("full").pipe(Layer.provide(emptyConfig)))
++        )
++      );
++      expect(result).toMatchObject({
++        _tag: "Left",
++        left: { _op: "MissingData", path: ["BUFFER_API_TOKEN"] },
++      });
++    })
++  );
++
++  it.effect("still requires object-store configuration", () =>
++    Effect.gen(function* () {
++      const result = yield* Effect.either(
++        ObjectStoreService.pipe(
++          Effect.provide(objectStoreLayerOn("full").pipe(Layer.provide(emptyConfig)))
++        )
++      );
++      expect(result).toMatchObject({
++        _tag: "Left",
++        left: { _op: "MissingData", path: ["S3_BUCKET"] },
++      });
++    })
++  );
++});
+diff --git a/apps/local/app/services/posting-provider-layer.server.ts b/apps/local/app/services/posting-provider-layer.server.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..62bc26436acf2ba61a008163d6c46e7c0d5cb973
+--- /dev/null
++++ b/apps/local/app/services/posting-provider-layer.server.ts
+@@ -0,0 +1,48 @@
++import { Effect, Layer } from "effect";
++import type { Profile } from "@/packages/env/profile";
++import {
++  BufferApiError,
++  BufferApiService,
++  BufferAuthError,
++} from "./buffer-api-service.server";
++import {
++  ObjectStoreError,
++  ObjectStoreService,
++} from "./object-store-service.server";
++
++const POSTING_UNAVAILABLE = "Posting is not available on the planning profile.";
++
++/** Planning never constructs either posting client, even if configured. */
++export const bufferApiLayerOn = (profile: Profile) => {
++  switch (profile) {
++    case "full":
++      return BufferApiService.Default;
++    case "planning":
++      return Layer.succeed(
++        BufferApiService,
++        BufferApiService.make({
++          verifyAuth: () =>
++            Effect.fail(new BufferAuthError({ message: POSTING_UNAVAILABLE })),
++          createPost: () =>
++            Effect.fail(
++              new BufferApiError({ message: POSTING_UNAVAILABLE, refused: true })
++            ),
++        })
++      );
++  }
++};
++
++export const objectStoreLayerOn = (profile: Profile) => {
++  switch (profile) {
++    case "full":
++      return ObjectStoreService.Default;
++    case "planning":
++      return Layer.succeed(
++        ObjectStoreService,
++        ObjectStoreService.make({
++          upload: () =>
++            Effect.fail(new ObjectStoreError({ message: POSTING_UNAVAILABLE })),
++        })
++      );
++  }
++};

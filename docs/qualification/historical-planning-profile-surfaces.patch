@@ -1,0 +1,40 @@
+diff --git a/apps/local/app/features/profile/profile-surfaces.test.ts b/apps/local/app/features/profile/profile-surfaces.test.ts
+index 016d4bc..1c921bd 100644
+--- a/apps/local/app/features/profile/profile-surfaces.test.ts
++++ b/apps/local/app/features/profile/profile-surfaces.test.ts
+@@ -36,6 +36,16 @@ describe("routeAllowed on the planning profile", () => {
+     expect(allowed("/api/courses/c1/planning-import")).toBe(true);
+   });
+ 
++  it("serves the three planning metadata actions and only their exact routes", () => {
++    expect(allowed("/api/courses/c1/planning-placements")).toBe(true);
++    expect(allowed("/api/lessons/l1/add-video")).toBe(true);
++    expect(allowed("/api/videos/v1/setup-instructions")).toBe(true);
++    expect(allowed("/api/videos/v1/setup-instructions.data")).toBe(true);
++    expect(allowed("/api/courses/c1/planning-placements/extra")).toBe(false);
++    expect(allowed("/api/lessons/l1/add-video/extra")).toBe(false);
++    expect(allowed("/api/videos/v1/setup-instructions/extra")).toBe(false);
++  });
++
+   it("refuses filming, Footage, exports and posting, pages and APIs alike", () => {
+     expect(allowed("/videos/v1/edit")).toBe(false);
+     expect(allowed("/api/videos/v1/recorder/record")).toBe(false);
+diff --git a/apps/local/app/features/profile/profile-surfaces.ts b/apps/local/app/features/profile/profile-surfaces.ts
+index 50a712a..2f4eb5b 100644
+--- a/apps/local/app/features/profile/profile-surfaces.ts
++++ b/apps/local/app/features/profile/profile-surfaces.ts
+@@ -41,11 +41,14 @@ const PLANNING_SURFACES: readonly {
+       "/api/courses/:id/planning-goals",
+       "/api/courses/:id/planning-dependencies",
+       "/api/courses/:id/planning-diagram",
++      "/api/courses/:id/planning-placements",
+       "/api/courses/:id/planning-import",
+       "/api/courses/:id/branch-bar",
+       "/api/lessons/:id/unarchive",
++      "/api/lessons/:id/add-video",
+       "/api/videos/delete",
+       "/api/videos/:id/script",
++      "/api/videos/:id/setup-instructions",
+     ],
+   },
+   { entry: "agents", routes: ["/agents"] },
